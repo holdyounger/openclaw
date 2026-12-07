@@ -297,11 +297,24 @@ function SplitDivider(props: {
       prop:minRatio={0.15}
       prop:maxRatio={0.85}
       prop:label={t("nav.resize")}
-      onResize={(event) =>
+      onResize={(event) => {
+        /* P1-drag[openclaw fork]: 拖拽帧只做直接样式写入——绕过 SolidJS 状态/整页快照重建。
+           每帧 splitLayout 不可变更新会让重内容窗格逐帧全量 reflow（拖拽卡顿主源，实测宿主无插件拖拽即卡）。
+           resize-end 才提交状态（连带 persistLayout）；提交后 Solid 样式绑定重写终值，与直接写入一致无缝。 */
+        const ratio = (event as CustomEvent<{ splitRatio: number }>).detail.splitRatio;
+        const host = event.currentTarget as HTMLElement;
+        const prev = host.previousElementSibling as HTMLElement | null;
+        const next = host.nextElementSibling as HTMLElement | null;
+        if (prev && next && Number.isFinite(ratio)) {
+          // 相邻两元素按边界比例分配（flex-grow 只看相对比例，×2 保持与状态归一化一致的和）
+          prev.style.flexGrow = String(ratio * 2);
+          next.style.flexGrow = String((1 - ratio) * 2);
+          return;
+        }
         props.column
-          ? props.options.onResizePanes(props.column.id, props.index, event.detail.splitRatio)
-          : props.options.onResizeColumns(props.index, event.detail.splitRatio)
-      }
+          ? props.options.onResizePanes(props.column.id, props.index, ratio)
+          : props.options.onResizeColumns(props.index, ratio);
+      }}
       onResize-end={() => props.options.onResizeEnd()}
     />
   );
