@@ -6,6 +6,7 @@ import type { ApplicationContext } from "../../app/context.ts";
 import { readDeletedSessionStartup } from "../../app/deleted-session-startup.ts";
 import type { GatewayStatusProps } from "../../components/gateway-status.ts";
 import type { BoardFace } from "../../lib/board/settings.ts";
+import { profSpan } from "../../lib/prof.ts";
 import { elementRef } from "../../lib/reactive/element-ref.ts";
 import { t } from "../../lib/reactive/i18n.ts";
 import {
@@ -100,6 +101,10 @@ type SplitRenderOptions = {
   onResizeEnd: () => void;
 };
 export function createChatPageSnapshot(layout: ChatSplitLayout, options: SplitRenderOptions) {
+  return profSpan("oc:snapshot", () => createChatPageSnapshotInner(layout, options));
+}
+
+function createChatPageSnapshotInner(layout: ChatSplitLayout, options: SplitRenderOptions) {
   const cells = new Map(
     layout.columns.flatMap((column, columnIndex) =>
       column.panes.map(

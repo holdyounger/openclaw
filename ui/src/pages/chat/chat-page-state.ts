@@ -6,6 +6,7 @@ import { loadSettings, patchSettings } from "../../app/settings.ts";
 import { createMcpAppUnmountGate } from "../../components/mcp-app-unmount.ts";
 import { UI_COMMAND_EVENT, type UiCommandDetail } from "../../components/panel-toggle-contract.ts";
 import type { BoardFace } from "../../lib/board/settings.ts";
+import { profSpan } from "../../lib/prof.ts";
 import { listen } from "../../lib/reactive/listener.ts";
 import { projectOwner, projectSource } from "../../lib/reactive/projection.ts";
 import {
@@ -451,6 +452,10 @@ export function createChatPageState(
   }
 
   const handleFocusPane = (paneId: string, intent?: "review-edit") => {
+    profSpan("oc:focusPane", () => handleFocusPaneInner(paneId, intent));
+  };
+
+  const handleFocusPaneInner = (paneId: string, intent?: "review-edit") => {
     const layout = state.splitLayout;
     // Provisional p1 is presentation, not a focus change in the saved split.
     const canFocus = !pendingCreate() && (props.presented || intent === "review-edit");
