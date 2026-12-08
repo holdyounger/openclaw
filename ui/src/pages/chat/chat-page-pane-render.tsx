@@ -315,7 +315,17 @@ function SplitDivider(props: {
           ? props.options.onResizePanes(props.column.id, props.index, ratio)
           : props.options.onResizeColumns(props.index, ratio);
       }}
-      onResize-end={() => props.options.onResizeEnd()}
+      onResize-end={(event) => {
+        /* P1-drag2: 终值落账——拖拽帧直接样式写入后，resize-end 必须把最终 ratio 提交进状态
+           （否则 persistLayout 持久化旧权重，任何重渲染都会回弹——产品调研 D1 前置缺陷）。 */
+        const ratio = (event as CustomEvent<{ splitRatio: number }>).detail.splitRatio;
+        if (Number.isFinite(ratio)) {
+          props.column
+            ? props.options.onResizePanes(props.column.id, props.index, ratio)
+            : props.options.onResizeColumns(props.index, ratio);
+        }
+        props.options.onResizeEnd();
+      }}
     />
   );
 }
