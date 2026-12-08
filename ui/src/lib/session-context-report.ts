@@ -48,8 +48,13 @@ type Entry = {
   snapshot: SessionContextReportSnapshot;
   resolved: boolean;
   retry: ReturnType<typeof createGatewayRetryOwner>;
+  lastUsageLoad?: number;
   request?: { controller: AbortController; promise: Promise<SessionContextReportOutcome> };
 };
+/* perf（REQ-20261208-drag-resize 排查）：agent 流式输出期间 usageChanged 每批次触发 usage 报告重载，
+   sessions.usage RPC（每会话 ~425KB sqlite 读）风暴会饱和页面主线程（实测 idle 4343ms/3s 长任务）。
+   每键最小重载间隔；resolved 未决路径不受节流（完成语义不变）。 */
+const USAGE_RELOAD_MIN_INTERVAL_MS = 15_000;
 const stores = new WeakMap<ApplicationGateway, ReturnType<typeof createSessionContextReports>>();
 const keyFor = (target: SessionContextReportTarget) =>
   JSON.stringify([
@@ -289,13 +294,19 @@ function createSessionContextReports(gateway: ApplicationGateway) {
         entries.set(key, entry);
       }
       const usageChanged = presented && entry.target.used !== target.used;
+      const nowMs = Date.now();
+      const usageLoadThrottled =
+        usageChanged &&
+        typeof entry.lastUsageLoad === "number" &&
+        nowMs - entry.lastUsageLoad < USAGE_RELOAD_MIN_INTERVAL_MS;
       if (usageChanged) {
         entry.target = { ...target };
+        if (!usageLoadThrottled) entry.lastUsageLoad = nowMs;
         entry.resolved = false;
       }
       releaseUnused();
       if (presented && visible()) {
-        if (!entry.retry.resume() && (usageChanged || !entry.resolved)) {
+        if (!entry.retry.resume() && ((usageChanged && !usageLoadThrottled) || !entry.resolved)) {
           void load(key, entry);
         }
       }
