@@ -8,6 +8,27 @@ import type {
 import { isPluginInlineViewVersion } from "../../../src/shared/plugin-inline-view.js";
 import { serializeSidebarEntry } from "../app-navigation.ts";
 import { isRouteId, pathForRoute, pluginTabLocation } from "../app-route-paths.ts";
+
+/* perf（REQ-20261208-drag-resize 归因）：host.sessions.rows / host.agents.rows 的
+   structuredClone 每次 read 全量克隆 300+ sessions（CPU profile 28% + GC 连锁），
+   是 Control UI 页 idle 主线程饱和主源。按源引用缓存克隆副本：
+   源引用不变（未推送更新）时复用副本；源更新后一次性重克隆。
+   消费方约定：返回对象只读（session-tiler 等插件均只读消费）。 */
+const EMPTY_ROWS: readonly unknown[] = [];
+let sessionsRowsCache: { source: unknown; value: readonly unknown[] } | null = null;
+let agentsRowsCache: { source: unknown; value: readonly unknown[] } | null = null;
+function cachedSessionsRows(source: readonly unknown[]): readonly unknown[] {
+  if (!sessionsRowsCache || sessionsRowsCache.source !== source) {
+    sessionsRowsCache = { source, value: structuredClone(source) };
+  }
+  return sessionsRowsCache.value;
+}
+function cachedAgentsRows(source: readonly unknown[]): readonly unknown[] {
+  if (!agentsRowsCache || agentsRowsCache.source !== source) {
+    agentsRowsCache = { source, value: structuredClone(source) };
+  }
+  return agentsRowsCache.value;
+}
 import type { ApplicationContext } from "../app/context.ts";
 import { hasOperatorReadAccess, readGatewayOperatorAccess } from "../app/operator-access.ts";
 import {
@@ -167,7 +188,7 @@ export function createControlUiPluginHost(
     },
     sessions: {
       get rows() {
-        return structuredClone(current().sessions.state.result?.sessions ?? []);
+        return cachedSessionsRows(current().sessions.state.result?.sessions ?? EMPTY_ROWS);
       },
       get selectedKey() {
         return current().gateway.snapshot.sessionKey;
@@ -248,7 +269,7 @@ export function createControlUiPluginHost(
     },
     agents: {
       get rows() {
-        return structuredClone(current().agents.state.agentsList?.agents ?? []);
+        return cachedAgentsRows(current().agents.state.agentsList?.agents ?? EMPTY_ROWS);
       },
       get selectedId() {
         return current().agentSelection.state.selectedId;
