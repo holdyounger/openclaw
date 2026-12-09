@@ -56,14 +56,22 @@ type Entry = {
    每键最小重载间隔；resolved 未决路径不受节流（完成语义不变）。 */
 const USAGE_RELOAD_MIN_INTERVAL_MS = 15_000;
 const stores = new WeakMap<ApplicationGateway, ReturnType<typeof createSessionContextReports>>();
-const keyFor = (target: SessionContextReportTarget) =>
-  JSON.stringify([
+/* perf（REQ-20261208-drag-resize 排查）：keyFor 每次响应对大 target 全量 JSON.stringify（CPU profile fz 6%+GC 连锁），
+   响应式每秒重复读数十次。按 target 对象引用用 WeakMap 缓存键（target 短命对象，无泄漏）。 */
+const keyForCache = new WeakMap<SessionContextReportTarget, string>();
+const keyFor = (target: SessionContextReportTarget) => {
+  const cached = keyForCache.get(target);
+  if (cached !== undefined) return cached;
+  const key = JSON.stringify([
     target.sessionKey.trim(),
     target.agentId,
     target.sessionId,
     target.model,
     target.provider,
   ]);
+  keyForCache.set(target, key);
+  return key;
+};
 
 function createSessionContextReports(gateway: ApplicationGateway) {
   const changes = createChangeListeners();
