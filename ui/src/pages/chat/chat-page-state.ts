@@ -466,8 +466,10 @@ export function createChatPageState(
     if (!pane) {
       return;
     }
-    persistLayout(setActivePane(layout, paneId));
-    updateRouteToPane(pane);
+    // REQ-20261210 切换卡顿细分插桩：persist（signal 写→同步重渲染风暴）vs route（路由导航）
+    const next = setActivePane(layout, paneId);
+    profSpan("oc:focus.persist", () => persistLayout(next));
+    profSpan("oc:focus.route", () => updateRouteToPane(pane));
   };
 
   const handlePaneSessionChange = (
